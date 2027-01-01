@@ -1,143 +1,78 @@
-# OpenCode Gemini Rotator V2
+# opencode-v2-gemini-rotator
 
-[English] | [Русский](README.ru.md) [![npm version](https://badge.fury.io/js/opencode-v2-gemini-rotator.svg)](https://www.npmjs.com/package/opencode-v2-gemini-rotator)
+[Русский](./README.ru.md) · [npm](https://www.npmjs.com/package/opencode-v2-gemini-rotator)
 
- 
-**Maintained by: Sabirjanov Abdurahmon**
+Google API key rotation plugin for OpenCode. It switches to an available Gemini API key on rate-limit, quota, service-unavailable, and recognized invalid-key errors, then lets OpenCode retry the request.
 
-`opencode-v2-gemini-rotator` is a native OpenCode V2 server plugin that provides automatic Google Gemini API key rotation and smart rate-limit fallback. When encountering HTTP 429 (Rate Limit / Quota Exceeded), HTTP 503 (Service Unavailable), quota errors, or invalid keys, it temporarily excludes the active key, selects the next available key from your pool, and triggers OpenCode's native retry pipeline.
+## Why v2?
 
-Tested and validated on **OpenCode 2.2.0** with a multi-key pool of Google Gemini API keys.
+The v1 rotator stopped working when OpenCode moved to a new server plugin API. V2 rewrites key selection and cooldowns around OpenCode's native `http.request`, `http.response`, and `retry` hooks. For example, an HTTP 429 cools down the current key and lets OpenCode retry with the next available key. If every usable key is cooling down, the plugin waits for the earliest one.
 
----
+## Install
 
-## What It Handles
-
-The plugin intercepts responses from `https://generativelanguage.googleapis.com` and automatically classifies error responses to determine rotation policy:
-
-| Status Code / Error | Category / Detection | Plugin Action | Cooldown Period |
-| :--- | :--- | :--- | :--- |
-| **HTTP 429** | Rate Limit / Resource Exhausted | Marks key on cooldown; rotates to next key in pool | Extracted from `Retry-After`, `retry-after-ms`, or Google `RetryInfo` (Default: 60s) |
-| **HTTP 503** | Service Unavailable / Overloaded | Marks key on cooldown; rotates to next key in pool | Extracted from headers/body (Default: 10s) |
-| **HTTP 400 / 403** | Quota Exceeded / Resource Exhausted | Marks key on cooldown; rotates to next key in pool | 10s default or parsed from response delay hints |
-| **HTTP 400 / 403** | `API_KEY_INVALID` / "API key not valid" | Marks key as **permanently invalid** for current process session | Until plugin or server process reload |
-| **Other 4xx / 5xx** | Generic Client/Server Errors | Passed through to OpenCode standard error handling | No key rotation forced |
-
----
-
-## Who Is This For / Who Is This NOT For
-
-### ✅ Who Is This For
-- **Developers using OpenCode V2** with Google Gemini models (`google/gemini-2.5-flash`, `google/gemini-2.5-pro`, `google/gemini-3.7-flash`, etc.).
-- Users running into **429 Rate Limit / Quota Exceeded** errors on free-tier or pay-as-you-go Gemini API accounts.
-- AI coding agent workflows requiring uninterrupted long-running generation tasks using multiple Google API keys (pool size 1 to 256 keys).
-- Developers who want a clean, single-file plugin without `npm install`, build steps, or monkey-patching `globalThis.fetch`.
-
-### ❌ Who Is This NOT For
-- **OpenCode V1 Users:** This plugin uses OpenCode V2 Server Plugin APIs (`Plugin.define`, `ctx.session.hook`, Effect runtime) and is incompatible with OpenCode V1.
-- **Google Vertex AI / Custom Proxies:** For security and key safety, this plugin exclusively targets the exact origin `https://generativelanguage.googleapis.com`. Custom `baseURL` and Vertex AI endpoints are ignored.
-- **Single Google Cloud Project multi-key pools:** Google applies rate limits at the GCP Project level. Using multiple keys generated from the exact same GCP project will not increase your project quota. Use keys across different GCP projects.
-- **Users expecting TUI status bars / toast UI popups:** OpenCode V2 plugin API handles backend request hooks. Debug logs are accessible via environment variable (`OPENCODE_GEMINI_DEBUG=1`).
-
----
-## Quick Start & Installation
-
-### Option A: Install via npm (Fastest)
-
-Add the plugin to your `~/.config/opencode/opencode.json`:
+Add the package to the `plugins` array in your OpenCode `opencode.json` (usually `~/.config/opencode/opencode.json`). Keep any existing entries.
 
 ```json
 {
-  "plugins": ["opencode-v2-gemini-rotator"]
-}
-```
-OpenCode V2 will automatically download and install the plugin from npm on the next startup.
-
-(Alternatively, you can run npm install opencode-v2-gemini-rotator manually if you prefer local package management).
-
-### Option B: Global Single-File Installation
-
-If you prefer not to use npm, you can manually place the file in the global plugins folder. In POSIX shell (Linux / macOS):
-
-```bash
-CONFIG_ROOT="${XDG_CONFIG_HOME:-$HOME/.config}/opencode"
-mkdir -p "$CONFIG_ROOT/plugins/gemini-rotator"
-cp index.ts LICENSE "$CONFIG_ROOT/plugins/gemini-rotator/"
-```
-OpenCode V2 automatically discovers plugins inside ~/.config/opencode/plugins/gemini-rotator/index.ts. No compilation step is required.
-
-### Option C: Project-Level Installation
-
-Alternatively, place index.ts and LICENSE in .opencode/plugins/gemini-rotator/ within your project root directory.
-
-## Key Configuration
-
-Set your pool of Gemini API keys via the `GEMINI_API_KEYS` environment variable (comma-separated, supporting 1 to 256 keys):
-
-```bash
-export GEMINI_API_KEYS='YOUR_GOOGLE_KEY_1,YOUR_GOOGLE_KEY_2,YOUR_GOOGLE_KEY_3'
-export GOOGLE_GENERATIVE_AI_API_KEY='YOUR_GOOGLE_KEY_1' # Primary provider key
-
-# Run standalone CLI
-opencode run --standalone --model google/gemini-2.5-flash "Write a hello world function"
-```
-
-### Managed Background Service
-
-If using `opencode service`:
-
-```bash
-opencode service set env GEMINI_API_KEYS "$GEMINI_API_KEYS"
-opencode service set env GOOGLE_GENERATIVE_AI_API_KEY "$GOOGLE_GENERATIVE_AI_API_KEY"
-opencode service start
-```
-
-### JSON Options Configuration (`opencode.json`)
-
-Alternative setup placing source in custom location:
-
-```json
-{
-  "plugins": [
-    {
-      "package": "./custom/gemini-rotator",
-      "options": {
-        "keys": [
-          "YOUR_GOOGLE_KEY_1",
-          "YOUR_GOOGLE_KEY_2",
-          "YOUR_GOOGLE_KEY_3"
-        ],
-        "logFile": "/tmp/gemini-rotator-debug.log"
-      }
-    }
-  ]
+  "plugins": ["opencode-v2-gemini-rotator@2.0.0"]
 }
 ```
 
----
+If you're upgrading from v1, remove the v1 config entry and any v1 files that OpenCode discovers automatically. Restart OpenCode after changing the config.
 
-## Debugging
-
-To observe rotation events in real-time, enable debug logging:
+For a single-file install on Linux or macOS, run:
 
 ```bash
+git clone --branch v2.0.0 --depth 1 https://github.com/sngx762/opencode-v2-gemini-rotator.git
+cd opencode-v2-gemini-rotator
+PLUGIN_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/opencode/plugins/gemini-rotator"
+mkdir -p "$PLUGIN_DIR"
+cp index.ts LICENSE "$PLUGIN_DIR/"
+```
+
+For a project-local install, copy the same files to `.opencode/plugins/gemini-rotator/` in the project root. Choose one installation method.
+
+## Usage
+
+Set a comma-separated pool of 1 to 256 Gemini API keys. Set `GOOGLE_GENERATIVE_AI_API_KEY` to activate the Google provider, or connect the provider through OpenCode's `/connect` command. Keep API keys out of version control.
+
+```bash
+export GEMINI_API_KEYS='YOUR_GOOGLE_KEY_1,YOUR_GOOGLE_KEY_2'
+export GOOGLE_GENERATIVE_AI_API_KEY='YOUR_GOOGLE_KEY_1'
 export OPENCODE_GEMINI_DEBUG=1
-opencode run --standalone --model google/gemini-2.5-flash "Say hello"
-tail -f "${TMPDIR:-/tmp}/gemini-rotator-debug.log"
+
+opencode --standalone models
+opencode --standalone run --model google/gemini-flash-latest "Say hello"
 ```
 
-The log records active key indices, HTTP error status codes, and cooldown durations without logging key secrets, request URLs, or payloads.
+If `google/gemini-flash-latest` is unavailable, choose another Google Gemini model from the list. For the managed service, set these variables with `opencode service set env NAME VALUE` and start the service before running a request.
 
----
+Example debug output when the first key receives HTTP 429 (timestamps omitted):
 
-## Documentation & Machine Readable Specs
+```text
+request: key #1/2
+response: HTTP 429; key #1/2; cooldown 60000ms
+retry: wait 0ms
+request: key #2/2
+```
 
-- **Full HTML Documentation:** [OpenCode Gemini Rotator V2 Docs](https://sngx762.github.io/opencode-v2-gemini-rotator/)
-- **Machine Readability (LLMs):** [llms.txt](./llms.txt) | [llms-full.txt](./llms-full.txt)
-- **Russian Guide:** [README.ru.md](./README.ru.md)
+The log is written to `gemini-rotator-debug.log` in the system temporary directory. Entries identify keys by index and omit credential values.
 
----
+## Compatibility
+
+- **OpenCode:** V2 server plugin API. Tested by the maintainer on OpenCode 2.2.0. OpenCode V1 is incompatible.
+- **Google Gemini API:** Requests to `https://generativelanguage.googleapis.com`. Vertex AI and custom endpoints are outside the supported scope.
+- **Google quotas:** Keys from the same Google Cloud project share its rate limits. [Gemini API rate limits](https://ai.google.dev/gemini-api/docs/rate-limits)
+
+See the [documentation site](https://sngx762.github.io/opencode-v2-gemini-rotator/) and [detailed configuration guide](./README.en.md) for more options.
+
+## Roadmap
+
+- [ ] [Run key-rotation tests in GitHub Actions](https://github.com/sngx762/opencode-v2-gemini-rotator/issues/6)
+- [ ] [Add capped exponential backoff for repeated HTTP 429 errors](https://github.com/sngx762/opencode-v2-gemini-rotator/issues/7)
+- [ ] [Expand project and managed-service configuration examples](https://github.com/sngx762/opencode-v2-gemini-rotator/issues/8)
+- [ ] Evaluate support for additional providers
 
 ## License
 
-MIT License. See [LICENSE](./LICENSE) for details.
+[MIT](./LICENSE)

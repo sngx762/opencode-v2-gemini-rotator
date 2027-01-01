@@ -1,7 +1,7 @@
 {
   "name": "opencode-gemini-rotator-v2-local",
   "version": "2.0.0",
-  "description": "Gemini API key rotation for OpenCode V2",
+  "description": "Google API key rotator plugin v2 for OpenCode",
   "author": "Sabirjanov Abdurahmon",
   "license": "MIT",
   "private": true,
@@ -22,5 +22,15 @@
     "@types/node": "^22.0.0",
     "tsx": "^4.20.0",
     "typescript": "^5.9.0"
+  },
+  "keywords": [
+    "opencode",
+    "gemini",
+    "api-key-rotator",
+    "ai"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/sngx762/opencode-v2-gemini-rotator"
   }
 }

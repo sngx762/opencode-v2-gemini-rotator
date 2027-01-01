@@ -1,6 +1,6 @@
 # Gemini Key Rotator for OpenCode V2
 
-English | [Русский](./README.md)
+[Quick start](./README.md) | [Русский](./README.ru.md)
 
 **Maintained by: Sabirjanov Abdurahmon**
 
